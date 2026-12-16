@@ -114,6 +114,9 @@ export interface SessionSnapshot {
   readonly paused: boolean;
   /** Text taken back out of the queue by `stop()`, for the composer. */
   readonly restored?: string;
+  /** What the app put in the composer with `draft()`, waiting for it to
+   *  take: text and attachments, in the order they were put there. */
+  readonly draft?: ComposedMessage;
   /** Replies the harness suggests the user might send next, offered once a
    *  turn is over and dropped when the next message is sent. */
   readonly suggestions: readonly string[];
@@ -157,6 +160,16 @@ export interface AgentSession {
   toMarkdown(): string;
   /** Mark `restored` as taken. */
   takeRestored(): string | undefined;
+  /**
+   * Put text and attachments in the composer where its caret is, without
+   * sending: an editor's "Ask about this" puts an excerpt there, and the
+   * user writes the question around it. They wait in `snapshot.draft` until
+   * a composer takes them, so a chat that is not shown gets them when it is;
+   * two drafts before then are one, in order.
+   */
+  draft(input: string | ComposedMessage): void;
+  /** Take `draft`: the composer's, as it puts it in the box. */
+  takeDraft(): ComposedMessage | undefined;
   close(): Promise<void>;
 }
 
@@ -415,6 +428,8 @@ class Session implements AgentSession {
         mime: a.mime ?? (a.kind === 'image' ? 'image/png' : 'text/plain'),
         ...(a.path ? { path: a.path } : {}),
         ...(a.data !== undefined ? { data: a.data } : {}),
+        kind: a.kind,
+        ...(a.lines ? { lines: { ...a.lines } } : {}),
       }),
     );
 
@@ -507,6 +522,30 @@ class Session implements AgentSession {
     const restored = this.#snapshot.restored;
     if (restored !== undefined) this.#set({ restored: undefined });
     return restored;
+  }
+
+  draft(input: string | ComposedMessage): void {
+    const next: ComposedMessage =
+      typeof input === 'string' ? { text: input } : input;
+    if (!next.text && !next.attachments?.length) return;
+    const waiting = this.#snapshot.draft;
+    this.#set({
+      draft: waiting
+        ? {
+            text: waiting.text + next.text,
+            attachments: [
+              ...(waiting.attachments ?? []),
+              ...(next.attachments ?? []),
+            ],
+          }
+        : { text: next.text, attachments: [...(next.attachments ?? [])] },
+    });
+  }
+
+  takeDraft(): ComposedMessage | undefined {
+    const draft = this.#snapshot.draft;
+    if (draft !== undefined) this.#set({ draft: undefined });
+    return draft;
   }
 
   pause(): void {

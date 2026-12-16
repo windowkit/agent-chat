@@ -149,8 +149,13 @@ export interface FilePart {
   label: string;
   mime: string;
   path?: string;
-  /** base64, for an image or a pasted blob sent with the message. */
+  /** base64, for an image or a pasted blob sent with the message; an
+   *  excerpt's text. */
   data?: string;
+  /** What the attachment was, for one the user sent. */
+  kind?: Attachment['kind'];
+  /** An excerpt's lines in `path`. */
+  lines?: LineRange;
 }
 
 export interface NoticePart {
@@ -354,14 +359,29 @@ export type PermissionPolicy = 'ask' | 'edits' | 'read-only' | 'auto';
 export type CoreToolKey =
   'shell' | 'read' | 'edit' | 'web' | 'agents' | 'todos';
 
-/** An attachment sent with a message. */
+/** Lines of a file, counted from 1, both ends included. */
+export interface LineRange {
+  start: number;
+  end: number;
+}
+
+/**
+ * An attachment sent with a message.
+ *
+ * An `'excerpt'` is part of a file the user pointed at — an editor's
+ * selection: the file's `path`, the `lines` it spans and its text in
+ * `data`. It is sent as that text in an `<excerpt>` block naming the file
+ * and the lines (`excerptBlock`), and drawn as a card quoting it.
+ */
 export interface Attachment {
-  kind: 'image' | 'file' | 'paste';
+  kind: 'image' | 'file' | 'paste' | 'excerpt';
   label: string;
   mime?: string;
   path?: string;
   /** Text, or base64 for bytes. */
   data?: string;
+  /** An excerpt's lines in `path`. */
+  lines?: LineRange;
 }
 
 /** What `send` takes besides a string. */

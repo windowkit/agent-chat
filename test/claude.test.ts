@@ -254,6 +254,33 @@ test('a replaced built-in is removed and aliased to the app tool', async () => {
   await session.close();
 });
 
+test('an excerpt is sent after the text, as a block naming its file and lines', async () => {
+  const { sdk, state } = fakeSdk();
+  const session = createAgentSession({ agent: claudeDriver({ sdk }) });
+  await session.start();
+  session.send({
+    text: 'tighten [post.mdx:3-4]',
+    attachments: [
+      {
+        kind: 'excerpt',
+        label: 'post.mdx:3-4',
+        path: 'content/post.mdx',
+        lines: { start: 3, end: 4 },
+        data: 'line "three"\nline four\n',
+      },
+    ],
+  });
+  await until(() => state.prompts.length === 1);
+  assert.deepEqual(state.prompts[0]!.message.content, [
+    { type: 'text', text: 'tighten [post.mdx:3-4]' },
+    {
+      type: 'text',
+      text: '<excerpt label="post.mdx:3-4" path="content/post.mdx" lines="3-4">\nline "three"\nline four\n</excerpt>',
+    },
+  ]);
+  await session.close();
+});
+
 test('a streamed reply, then its finished block, is one text part', async () => {
   const { sdk, state } = fakeSdk();
   const session = createAgentSession({ agent: claudeDriver({ sdk }) });

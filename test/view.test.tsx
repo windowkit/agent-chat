@@ -615,6 +615,82 @@ test('a tile in the tray can be removed before sending', async () => {
   await session.close();
 });
 
+const EXCERPT: Attachment = {
+  kind: 'excerpt',
+  label: 'post.mdx:3-4',
+  path: 'content/post.mdx',
+  lines: { start: 3, end: 4 },
+  data: 'line three\nline four\n',
+};
+
+test('an excerpt the app drafts is a chip where the caret is, sent beside the text', async () => {
+  const agent = fakeDriver(scripted([{ type: 'say', text: 'ok' }]));
+  const session = createAgentSession({ agent });
+  await renderX11(<AgentChat session={session} header={false} />, options);
+  const composer = await screen.findByTestName('agent-chat-composer');
+  await userEvent.type(composer, 'make', { skipClick: false });
+  await act(() => session.draft({ text: '', attachments: [EXCERPT] }));
+  await until(() => session.snapshot.draft === undefined, 'the draft taken');
+  await userEvent.type(composer, 'punchier', { skipClick: true });
+  await userEvent.key(RETURN);
+  await until(() => agent.sent.length === 1, 'the message');
+  // the chip is a word: spaced from the text either side of it
+  assert.equal(agent.sent[0]!.text, 'make [post.mdx:3-4] punchier');
+  assert.deepEqual(agent.sent[0]!.attachments, [EXCERPT]);
+  await session.close();
+});
+
+test('a draft made while no composer is shown waits for one', async () => {
+  const agent = fakeDriver(scripted([{ type: 'say', text: 'ok' }]));
+  const session = createAgentSession({ agent });
+  session.draft({ text: '', attachments: [EXCERPT] });
+  session.draft('why? ');
+  assert.equal(session.snapshot.draft?.text, 'why? ');
+  await renderX11(<AgentChat session={session} header={false} />, options);
+  await until(() => session.snapshot.draft === undefined, 'the draft taken');
+  await userEvent.key(RETURN);
+  await until(() => agent.sent.length === 1, 'the message');
+  assert.equal(agent.sent[0]!.text.trim(), '[post.mdx:3-4] why?');
+  assert.deepEqual(agent.sent[0]!.attachments, [EXCERPT]);
+  await session.close();
+});
+
+test("an excerpt in a message is a card quoting it, and pressing it is the app's", async () => {
+  const session = createAgentSession({
+    agent: fakeDriver(scripted([{ type: 'say', text: 'ok' }])),
+  });
+  const pressed: Array<{ kind?: string; lines?: unknown; path?: string }> = [];
+  await renderX11(
+    <AgentChat
+      session={session}
+      header={false}
+      onAttachment={(part) =>
+        pressed.push({ kind: part.kind, lines: part.lines, path: part.path })
+      }
+    />,
+    options,
+  );
+  await act(() =>
+    session.send({ text: 'look at [post.mdx:3-4]', attachments: [EXCERPT] }),
+  );
+  const card = await iconButton('Excerpt: content/post.mdx, lines 3–4');
+  const texts = within(card)
+    .all((n) => n.kind === 'text')
+    .map((n) => textOf(n));
+  assert.deepEqual(texts, ['post.mdx', 'lines 3–4', 'line three', 'line four']);
+  // the token in the text is a chip, as it was in the composer
+  await until(
+    () => richText().includes('look at post.mdx:3-4'),
+    'the token drawn as code',
+  );
+  assert.ok(!richText().includes('[post.mdx:3-4]'));
+  await userEvent.click(card);
+  assert.deepEqual(pressed, [
+    { kind: 'excerpt', lines: { start: 3, end: 4 }, path: 'content/post.mdx' },
+  ]);
+  await session.close();
+});
+
 test("a message's actions show once the pointer has rested on it", async () => {
   const session = createAgentSession({
     agent: fakeDriver(scripted([{ type: 'say', text: 'Hello' }])),

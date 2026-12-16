@@ -54,6 +54,7 @@ renders: give the chat a new `key` to start a new session with new ones.
 | `renderTool`    | `{ [label]: (info) => ReactNode }`                            | Tool calls the app draws, by the tool's label; `'*'` for every other. A tool's own `render` comes first.                                                               |
 | `codeActions`   | `CodeAction[]`                                                | Buttons on every fenced code block. Default `[copyCode]`. Nothing runs a block unless an action here does.                                                             |
 | `onLink`        | `(href) => void`                                              | A link in a reply, or a link card's Open, was pressed. Nothing navigates by itself; without it, no Open.                                                               |
+| `onAttachment`  | `(part, message) => void`                                     | An attachment in a message was pressed: an excerpt's card. An editor shows the file at its lines; nothing opens by itself, and without it the card is a quote.         |
 | `suggestions`   | `'fill' \| 'send' \| (text, session) => void`                 | What pressing a suggested-reply chip does. `'fill'` (default) puts it in the composer to edit or send; `'send'` sends it at once; a function does the app's own thing. |
 | `placeholder`   | `string`                                                      | The composer's. Default "Ask the agent… @ for a file, / for a command".                                                                                                |
 | `composer`      | `{ markup?, files?, commands?, pasteAsAttachment?, attach? }` | The message box. See [The composer](#the-composer).                                                                                                                    |
@@ -185,6 +186,56 @@ const canvasShot: AttachSource = {
 `pick` is handed the session and `openFile`, the desktop's file dialog on
 the chat's window. `imageAttachment(path)` reads an image file as
 `attachImages` does.
+
+### Excerpts, and the app putting things in the box
+
+`session.draft(input)` puts text and attachments in the composer where its
+caret is, and sends nothing. An editor's "Ask about this" is the case it is
+for: the selection goes in as an excerpt, and the user writes the question
+around it.
+
+```tsx
+agent.draft({
+  text: '',
+  attachments: [
+    {
+      kind: 'excerpt',
+      label: 'post.mdx:12-18',
+      path: 'content/posts/post.mdx',
+      lines: { start: 12, end: 18 },
+      data: selectedText,
+    },
+  ],
+});
+```
+
+An **excerpt** is part of a file. It is three things, one for each reader:
+
+- **In the composer**, a chip where the caret was, spaced like a word:
+  `make [post.mdx:12-18] punchier`. It is one unit to the caret and to
+  Backspace.
+- **To the agent**, the text as typed, with the chip as its token, and after
+  it the excerpt in a block that names the file and the lines, which every
+  driver writes the same way (`excerptBlock`):
+
+  ```
+  <excerpt label="post.mdx:12-18" path="content/posts/post.mdx" lines="12-18">
+  …the selected text…
+  </excerpt>
+  ```
+
+  So "this" in the message can be matched with the block by its label, and
+  found in the file by its path and lines.
+
+- **In the transcript**, the token is a chip in the user's message, and under
+  it a card: the file's name, the lines, and the first four lines quoted in
+  the code face. `onAttachment` makes the card pressable, for the app to show
+  the file there.
+
+A draft waits in `snapshot.draft` until a composer takes it, so a chat that
+is hidden or not mounted yet gets it when it is shown; two drafts before then
+are one, in order. A paste goes in as a chip too; an image or a file goes in
+the tray, as "+" puts one there.
 
 ### A message's actions
 
@@ -348,20 +399,22 @@ session made with `useAgent`.
 options `<AgentChat>` takes; `createAgentSession(options)` makes one outside
 React (`@windowkit/agent-chat/core`). An `AgentSession`:
 
-| Member                                      | Notes                                                                                                   |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `snapshot`                                  | `{ status, messages, info, capabilities, error, paused, restored, suggestions }`, one immutable object. |
-| `subscribe(listener)`                       | Bound, for `useSyncExternalStore(session.subscribe, …)`.                                                |
-| `send(text \| { text, attachments, from })` | Mid-turn it steers where the harness can, and queues where it cannot. `from`: see below.                |
-| `stop()`                                    | Stops the turn. Queued messages come back as `snapshot.restored`, which the composer takes.             |
-| `pause()`, `resume()`                       | Holds the gate.                                                                                         |
-| `respond(toolId, choice)`                   | Answers an approval: `'allow-once'`, `'allow-session'`, `'deny'`.                                       |
-| `answer(questionId, answers \| null)`       | Answers a question the agent asked.                                                                     |
-| `setModel(id)`, `setMode(id)`               | Where `capabilities.models` / `modes`.                                                                  |
-| `rename(title)`                             | Names the session: `info.title` at once, and the harness where it keeps names.                          |
-| `notify(level, text)`                       | A line in the transcript from the app.                                                                  |
-| `toMarkdown()`                              | The transcript, as Copy chat writes it.                                                                 |
-| `start()`, `close()`                        | The harness starts at the first `send` unless started; `useAgent` closes it on unmount.                 |
+| Member                                      | Notes                                                                                                          |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `snapshot`                                  | `{ status, messages, info, capabilities, error, paused, restored, draft, suggestions }`, one immutable object. |
+| `subscribe(listener)`                       | Bound, for `useSyncExternalStore(session.subscribe, …)`.                                                       |
+| `send(text \| { text, attachments, from })` | Mid-turn it steers where the harness can, and queues where it cannot. `from`: see below.                       |
+| `stop()`                                    | Stops the turn. Queued messages come back as `snapshot.restored`, which the composer takes.                    |
+| `draft(text \| { text, attachments })`      | Puts them in the composer without sending. See [Excerpts](#excerpts-and-the-app-putting-things-in-the-box).    |
+| `takeDraft()`                               | Takes `snapshot.draft`: the composer's, as it puts it in the box.                                              |
+| `pause()`, `resume()`                       | Holds the gate.                                                                                                |
+| `respond(toolId, choice)`                   | Answers an approval: `'allow-once'`, `'allow-session'`, `'deny'`.                                              |
+| `answer(questionId, answers \| null)`       | Answers a question the agent asked.                                                                            |
+| `setModel(id)`, `setMode(id)`               | Where `capabilities.models` / `modes`.                                                                         |
+| `rename(title)`                             | Names the session: `info.title` at once, and the harness where it keeps names.                                 |
+| `notify(level, text)`                       | A line in the transcript from the app.                                                                         |
+| `toMarkdown()`                              | The transcript, as Copy chat writes it.                                                                        |
+| `start()`, `close()`                        | The harness starts at the first `send` unless started; `useAgent` closes it on unmount.                        |
 
 `status` is `'idle'`, `'starting'`, `'running'`, `'waiting'` (on the user),
 `'paused'`, `'unavailable'` (the harness cannot run here), `'error'` or
@@ -391,17 +444,18 @@ next message is sent.
 Each of these is a default component in `src/view/`, in a file of its own,
 with its sizes and colours from the chat's look:
 
-| Part                                  | Drawn as                                                                                                                                                                                  |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `plan`                                | A checklist, `PLAN · 1 OF 3 DONE` over it: done muted, under way in bold (`PlanChecklist`).                                                                                               |
-| `data` named `pull-request`           | A card: `#7`, what happened to it and where (`PullRequestCard`).                                                                                                                          |
-| `data` named `session`                | A card for a session started elsewhere: what it is doing and its address (`SessionCard`).                                                                                                 |
-| `data` named `artifact`               | A card for a page the agent published: its title, file and address (`ArtifactCard`).                                                                                                      |
-| `data` named `attachments`            | Files the agent sent: an image drawn, read from its path under `cwd`; any other file a row with its size and Open (`AttachmentCard`).                                                     |
-| `data` of any other name              | Nothing.                                                                                                                                                                                  |
-| a tool's `image` output               | The image, in the opened card, at its size and no taller than the look's `imageHeight` (`ImageView`).                                                                                     |
-| an image `file` in the user's message | The picture, no taller than `thumbHeight`, in place of its token.                                                                                                                         |
-| `suggestions`                         | Chips under the last reply, once the turn is over. Pressing one puts it in the composer to edit or send; it sends nothing unless the `suggestions` prop is `'send'` (`SuggestedReplies`). |
+| Part                                    | Drawn as                                                                                                                                                                                  |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `plan`                                  | A checklist, `PLAN · 1 OF 3 DONE` over it: done muted, under way in bold (`PlanChecklist`).                                                                                               |
+| `data` named `pull-request`             | A card: `#7`, what happened to it and where (`PullRequestCard`).                                                                                                                          |
+| `data` named `session`                  | A card for a session started elsewhere: what it is doing and its address (`SessionCard`).                                                                                                 |
+| `data` named `artifact`                 | A card for a page the agent published: its title, file and address (`ArtifactCard`).                                                                                                      |
+| `data` named `attachments`              | Files the agent sent: an image drawn, read from its path under `cwd`; any other file a row with its size and Open (`AttachmentCard`).                                                     |
+| `data` of any other name                | Nothing.                                                                                                                                                                                  |
+| a tool's `image` output                 | The image, in the opened card, at its size and no taller than the look's `imageHeight` (`ImageView`).                                                                                     |
+| an image `file` in the user's message   | The picture, no taller than `thumbHeight`, in place of its token.                                                                                                                         |
+| an excerpt `file` in the user's message | A card: the file, the lines and the first four quoted; pressable with `onAttachment`. Its token in the text is a chip.                                                                    |
+| `suggestions`                           | Chips under the last reply, once the turn is over. Pressing one puts it in the composer to edit or send; it sends nothing unless the `suggestions` prop is `'send'` (`SuggestedReplies`). |
 
 A link card's Open, and an attachment's, hands the address to `onLink` (a
 file as a `file:` URL). Without `onLink` there is no button, and the

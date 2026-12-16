@@ -23,7 +23,7 @@ import {
   type AgentSession,
   type SessionSnapshot,
 } from '../core/session.js';
-import type { ToolCall } from '../core/types.js';
+import type { AgentMessage, FilePart, ToolCall } from '../core/types.js';
 import { Composer, type ComposerOptions } from './Composer.js';
 import {
   ChatContext,
@@ -60,6 +60,10 @@ export interface AgentChatViewProps {
   codeActions?: readonly CodeAction[];
   /** A link in a reply was pressed. Nothing navigates by itself. */
   onLink?: (href: string) => void;
+  /** An attachment in a message was pressed: an excerpt's card, which an
+   *  editor answers by showing the file at its lines. Nothing opens by
+   *  itself. */
+  onAttachment?: (part: FilePart, message: AgentMessage) => void;
   /** What pressing a suggested-reply chip does. `'fill'` (default) puts its
    *  text in the composer to edit or send; `'send'` sends it as the user's
    *  message at once; a function is handed the text and does the app's own
@@ -143,8 +147,15 @@ function ChatView({
 }): ReactElement {
   const snap = useSessionSnapshot(session);
   const look = useLook();
-  const { fences, components, renderTool, codeActions, onLink, fontSize } =
-    view;
+  const {
+    fences,
+    components,
+    renderTool,
+    codeActions,
+    onLink,
+    onAttachment,
+    fontSize,
+  } = view;
   const [composer] = useState(composerChannel);
   // the latest action, read when a chip is pressed: an inline arrow is the
   // usual function, and a new arrow should not re-render every message
@@ -173,6 +184,7 @@ function ChatView({
       renderTool: renderTool ?? {},
       codeActions: codeActions ?? [copyCode],
       onLink,
+      onAttachment,
       fontSize,
       composer,
       suggest,
@@ -184,6 +196,7 @@ function ChatView({
       renderTool,
       codeActions,
       onLink,
+      onAttachment,
       fontSize,
       composer,
       suggest,

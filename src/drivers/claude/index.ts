@@ -26,6 +26,7 @@ import type {
   GateDecision,
   OutgoingMessage,
 } from '../../core/driver.js';
+import { excerptBlock } from '../../core/excerpt.js';
 import { jsonSchemaOf } from '../../core/tools.js';
 import type {
   Capabilities,
@@ -847,6 +848,8 @@ function contentOf(
           data: a.data,
         },
       });
+    } else if (a.kind === 'excerpt') {
+      blocks.push({ type: 'text', text: excerptBlock(a) });
     } else if (a.kind === 'paste' && a.data) {
       blocks.push({ type: 'text', text: a.data });
     } else if (a.path) {

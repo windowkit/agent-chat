@@ -137,6 +137,46 @@ export function Composer({
     ]);
     editor.current?.focus();
   };
+  // What the app put in the box (`session.draft`): text and excerpts where
+  // the caret is, each excerpt a chip, so the user writes around them; an
+  // image or a file goes in the tray, as "+" puts one there.
+  const draft = snap.draft;
+  useEffect(() => {
+    if (draft === undefined) return;
+    const handle = editor.current;
+    if (!handle) return;
+    const taken = session.takeDraft();
+    if (!taken) return;
+    const inline = (taken.attachments ?? []).filter(
+      (a) => a.kind === 'excerpt' || a.kind === 'paste',
+    );
+    const tray = (taken.attachments ?? []).filter(
+      (a) => a.kind !== 'excerpt' && a.kind !== 'paste',
+    );
+    const { schema, selection } = handle.state;
+    const before = handle.state.doc.textBetween(
+      Math.max(0, selection.from - 1),
+      selection.from,
+    );
+    // a chip is a word: a space before it unless it starts the line, and
+    // one after it so the next word is not glued on
+    if (inline.length && before && !/\s/.test(before))
+      handle.insertContent(' ');
+    for (const a of inline) {
+      handle.insertContent(
+        schema.nodes.attachment!.create({
+          kind: a.kind,
+          id: null,
+          label: a.label,
+          data: a.kind === 'excerpt' ? a : (a.data ?? ''),
+        }),
+      );
+      handle.insertContent(' ');
+    }
+    if (taken.text) handle.insertContent(taken.text);
+    if (tray.length) attach(tray);
+    handle.focus();
+  }, [draft, session]);
   const unattach = (key: string) =>
     setTray((t) => t.filter((i) => i.key !== key));
 
@@ -369,6 +409,9 @@ function commandSuggester(session: AgentSession): Suggester {
 }
 
 function attachmentOf(atom: ComposerAtom): Attachment {
+  if (atom.kind === 'excerpt' && atom.data && typeof atom.data === 'object') {
+    return { ...(atom.data as Attachment), kind: 'excerpt', label: atom.label };
+  }
   if (atom.kind === 'image' && atom.data instanceof Uint8Array) {
     return {
       kind: 'image',

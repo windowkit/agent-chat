@@ -554,3 +554,23 @@ test('a rename before the harness starts is the name it starts with', async () =
   assert.equal(started, 'Named early');
   await session.close();
 });
+
+test('a draft waits for the composer to take it, and two drafts are one', () => {
+  const session = createAgentSession({
+    agent: fakeDriver(scripted([])),
+  });
+  const note = { kind: 'paste' as const, label: 'note', data: 'n' };
+  session.draft('look at ');
+  session.draft({ text: 'this', attachments: [note] });
+  session.draft('');
+  assert.deepEqual(session.snapshot.draft, {
+    text: 'look at this',
+    attachments: [note],
+  });
+  assert.deepEqual(session.takeDraft(), {
+    text: 'look at this',
+    attachments: [note],
+  });
+  assert.equal(session.snapshot.draft, undefined);
+  assert.equal(session.takeDraft(), undefined);
+});

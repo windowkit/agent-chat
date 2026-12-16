@@ -14,6 +14,7 @@ import {
 import type { FenceInfo } from '@react-x11/components/markdown';
 
 import type { AgentSession } from '../core/session.js';
+import type { AgentMessage, FilePart } from '../core/types.js';
 import type {
   CodeAction,
   ComponentEntry,
@@ -31,6 +32,8 @@ export interface ChatContextValue {
   renderTool: Readonly<Record<string, ToolRenderer>>;
   codeActions: readonly CodeAction[];
   onLink: ((href: string) => void) | undefined;
+  /** An attachment in a message was pressed: an excerpt's card. */
+  onAttachment: ((part: FilePart, message: AgentMessage) => void) | undefined;
   /** Base text size, the theme's unless the app said. */
   fontSize: number | undefined;
   /** The message box, for a part that puts text in it without sending. */

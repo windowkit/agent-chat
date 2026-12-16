@@ -14,6 +14,7 @@ import { Icon, useClipboard } from 'react-x11';
 import { messageMarkdown, sourceLabel } from '../core/markdown.js';
 import type { AgentMessage, FilePart, Part } from '../core/types.js';
 import { DataPartView } from './DataPartView.js';
+import { chippedText, ExcerptCard } from './ExcerptCard.js';
 import { useDelayedHover } from './hover.js';
 import { IconButton } from './icons.js';
 import { ImageView } from './ImageView.js';
@@ -95,14 +96,18 @@ function UserMessage({
         ) : null}
         {message.parts.map((p) =>
           // what was typed as markdown is drawn as markdown once it is sent,
-          // with the same fences, components and code actions as a reply
+          // with the same fences, components and code actions as a reply;
+          // an attachment's token is a chip, as it was in the composer
           p.type === 'text' ? (
             <TextBlock
               key={p.id}
-              text={p.text}
+              text={chippedText(p.text, filesOf(message))}
               streaming={false}
               message={message}
             />
+          ) : p.type === 'file' && p.kind === 'excerpt' ? (
+            // what it quotes, whether or not the text mentions it
+            <ExcerptCard key={p.id} part={p} message={message} />
           ) : p.type === 'file' && isImage(p) ? (
             // a pasted screenshot is the picture, not its token
             <ImageView
@@ -346,6 +351,10 @@ export function timeAgo(at: number, now = Date.now()): string {
 
 function isImage(p: FilePart): boolean {
   return p.mime.startsWith('image/') && !!p.data;
+}
+
+function filesOf(message: AgentMessage): FilePart[] {
+  return message.parts.filter((p): p is FilePart => p.type === 'file');
 }
 
 function textOf(message: AgentMessage): string {

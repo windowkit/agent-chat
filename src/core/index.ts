@@ -40,6 +40,7 @@ export {
   type ToolResult,
 } from './tools.js';
 export { parsePartialJson } from './partial-json.js';
+export { excerptBlock, lineRangeText } from './excerpt.js';
 export {
   reduce,
   restore,
